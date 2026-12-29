@@ -346,6 +346,12 @@ const early=i=>i.from>0&&hour()<i.from,late=i=>i.to>0&&hour()>=i.to;
 const count=l=>{const c={done:0,fail:0,post:0,open:0,all:l.length};l.forEach(i=>c[i.mark?i.mark.kind:'open']++);c.goal=c.all-c.post;return c};
 const labels=()=>data.labels.slice().sort((a,b)=>a.order-b.order);
 const labelName=m=>{const l=data.labels.find(l=>l.id===m.label);return l?l.name:m.labelName};
+/* Die nächsten n Termine einer Standardaufgabe, ab heute */
+const nextDates=(t,n)=>{const o=[],k=Object.assign({},t,{since:today()});if(!/^\d{4}-\d\d-\d\d$/.test(k.start||''))return o;
+ for(let i=0,x=k.start>today()?k.start:today();i<1200&&o.length<n;i++,x=add(x,1))if(planned(k,x))o.push(x);return o};
+const short=d=>(d===today()?'heute, ':'')+fmt(d,{weekday:'short',day:'numeric',month:'numeric'});
+const nextText=v=>{if(v.type!=='standard'||v.rep==='daily'||(v.rep==='weekly'||v.rep==='xweeks')&&!v.days.length)return '';const e=Math.round(+v.every);if(v.rep==='xweeks'&&!(e>=2&&e<=52))return '';
+ const l=nextDates({start:v.start,rep:v.rep,every:e,days:v.days},3);return l.length?'Nächste Termine: '+l.map(short).join('; '):''};
 const ruleText=t=>{
  if(t.type==='bonus')return (CATS[t.cat]||'Freiwillig')+(t.until?', '+UNTIL[t.until].toLowerCase().replace('uhr','Uhr'):'');
  if(t.type==='demand'){const n=(t.dates||[]).filter(d=>d>=today()).sort();return n.length?'Eingeplant: '+n.map(d=>fmt(d,{weekday:'short',day:'numeric',month:'numeric'})).join(', '):'Zurzeit nicht eingeplant'}
@@ -353,7 +359,7 @@ const ruleText=t=>{
  const d=(t.days||[]).length?t.days:null,n=(d||[dow(t.start)]).map(i=>DAYS[i-1]).join(', ');
  if(t.rep==='daily')return 'Täglich';
  if(t.rep==='weekly')return 'Jede Woche: '+n;
- if(t.rep==='xweeks')return `Alle ${t.every} Wochen: ${n}`;
+ if(t.rep==='xweeks'){const x=nextDates(t,1)[0];return `Alle ${t.every} Wochen: ${n}${x?', nächster Termin '+short(x):''}`}
  return `${REP[t.rep]} ab ${fmt(t.start,{day:'numeric',month:'long'})}`+(d?', nächster '+n:'')};
 /* Zwei freiwillige Vorschläge: etwas Ruhiges und etwas mit Bewegung oder Kontakt, ab 18 Uhr nur Ruhiges.
    Bevorzugt, was lange nicht dran war; bleibt über den Tag gleich. */
@@ -551,6 +557,7 @@ const drawForm=()=>{const f=ui.form,box=$('#sheet');$('#app').inert=!!f;
   ${v.type==='standard'&&v.rep==='xweeks'?`<label class="f">Alle wie viele Wochen?<input type="number" id="f-every" name="every" min="2" max="52" inputmode="numeric" value="${esc(v.every)}"></label>`:''}
   ${v.type==='standard'&&v.rep!=='daily'?`<fieldset class="f"><legend>Wochentage</legend><div class="chips days">${DAYS.map((d,i)=>chip('checkbox','days',i+1,d,v.days.includes(i+1))).join('')}</div>${MONTHS[v.rep]?'<p class="hint" style="font-weight:400">Freiwillig: Dann gilt der erste gewählte Wochentag ab dem Stichtag.</p>':''}</fieldset>`:''}
   ${v.type==='once'||(v.type==='standard'&&v.rep!=='daily')?`<label class="f">${v.type==='once'?'Datum':'Startdatum'}<input type="date" id="f-start" name="start" value="${esc(v.start)}"></label>`:''}
+  <p class="hint" id="f-next" style="margin-top:10px;font-weight:700" aria-live="polite">${nextText(v)}</p>
   ${v.type==='bonus'?`<fieldset class="f"><legend>Bereich</legend>${radios('cat',CATS,v.cat)}</fieldset><fieldset class="f"><legend>Vorschlagen</legend>${radios('until',UNTIL,v.until)}</fieldset>`:''}
   ${v.type!=='bonus'?`<label class="f">Uhrzeit, wenn es ein Termin ist<input type="time" id="f-time" name="time" value="${esc(v.time)}"></label><div class="two" style="margin-top:0">${hours('from','Zeigen ab',v.from,1,23)}${hours('to','Zeigen bis',v.to,1,23)}</div><label class="sw"><input type="checkbox" id="f-nopost" name="nopost" ${v.nopost?'checked':''}>Wichtig: nicht verschiebbar und in der Übersicht hervorgehoben</label>`:''}
   ${f.id?`<label class="sw"><input type="checkbox" id="f-active" name="active" ${v.active?'checked':''}>Aktiv (ausschalten zum Pausieren)</label>`:''}`}
@@ -586,6 +593,9 @@ $('#sheet').addEventListener('input',e=>{const f=ui.form,n=e.target.name;if(!f||
  else if(n==='prv')f.v.use=[].slice.call(document.querySelectorAll('[name=prv]:checked')).map(i=>i.value);
  else if(n==='pick')f.v.ids=[].slice.call(document.querySelectorAll('[name=pick]:checked')).map(i=>i.value);
  else f.v[n]=el.type==='checkbox'?el.checked:el.value;
+ if(f.type==='task'){ // Alle paar Wochen: Der Wochentag folgt dem Startdatum, solange nur einer gewählt ist
+  if(n==='start'&&f.v.type==='standard'&&f.v.rep==='xweeks'&&f.v.days.length<2&&/^\d{4}-\d\d-\d\d$/.test(f.v.start)){f.v.days=[dow(f.v.start)];[].forEach.call(document.querySelectorAll('[name=days]'),i=>{i.checked=+i.value===f.v.days[0]})}
+  const p=$('#f-next');if(p)p.textContent=nextText(f.v)}
  if(n==='label'){const l=data.labels.find(l=>l.id===f.v.label);if(l&&l.kind==='post')f.v.to=add(f.date,l.days||1)}
  if(['type','rep','kind','label'].includes(n)){const id=el.id,s=$('.sheet').scrollTop;drawForm();$('.sheet').scrollTop=s;const g=document.getElementById(id);if(g)g.focus()}});
 $('#sheet').addEventListener('submit',async e=>{e.preventDefault();const f=ui.form,v=f.v,err=s=>{$('#err').textContent=s};let job;
