@@ -407,7 +407,7 @@ const mySize=()=>{const v=role==='steuerung'&&ls('aufgaben-schrift');return SIZE
 /* Anrufknöpfe */
 const calls=()=>((data.settings.find(s=>s.id==='telefon')||{}).list||[]).filter(c=>c.name&&TEL.test(c.tel));
 const TEL=/^\+?[\d\s\/().-]{3,24}$/,dial=t=>t.trim().replace(/^(\+.*)\(0\)/,'$1').replace(/[^\d+]/g,'');
-const conf=()=>{const c=Object.assign({size:'klein',music:true,games:true,cal:true,talk:true},data.settings.find(s=>s.id==='anzeige'));c.anyGame=c.games&&gconf().off.length<3;c.talk=c.talk&&asks(aconf()).length>0;return c};
+const conf=()=>{const c=Object.assign({size:'klein',music:true,games:true,cal:true,talk:true},data.settings.find(s=>s.id==='anzeige'));c.anyGame=c.games&&(gconf().off.length<3||playable().length>0);c.talk=c.talk&&asks(aconf()).length>0;return c};
 /* ---------- Musik und Spiele: ohne Zeitdruck, ohne Punkte, ohne Verlieren ---------- */
 const SYM={
  Blume:'<g fill="#e0457b"><circle cx="32" cy="14" r="9"/><circle cx="48" cy="26" r="9"/><circle cx="42" cy="44" r="9"/><circle cx="22" cy="44" r="9"/><circle cx="16" cy="26" r="9"/></g><circle cx="32" cy="31" r="9" fill="#ffc21a"/>',
@@ -436,6 +436,16 @@ const greet=()=>Object.assign({text:'',answers:ANSWERS},data.settings.find(s=>s.
 const newMem=n=>{const k=mix(Object.keys(SYM)).slice(0,n);return {n,cards:mix(k.concat(k)),up:[],ok:[]}};
 const provOpts=(L,i)=>mix([i].concat(mix(L.map((_,k)=>k).filter(k=>k!==i)).slice(0,2)));
 const newProv=()=>{let L=sayings(gconf());if(L.length<3)L=PROV;const q=mix(L.map((_,i)=>i)).slice(0,5);return {L,q,at:0,opt:provOpts(L,q[0]),no:[],good:false}};
+/* Eigene Quizze: Die erste Antwort ist immer die richtige, gemischt wird beim Spielen */
+const QUIZ=[{id:'oper',name:'Opern-Quiz',on:true,q:[
+ ['Von wem ist die Oper „Aida“?','Verdi','Mozart','Wagner'],['Von wem ist „Die Zauberflöte“?','Mozart','Puccini','Verdi'],
+ ['Wie heißt der Vogelfänger in der „Zauberflöte“?','Papageno','Figaro','Tamino'],['In welchem Land spielt „Carmen“?','Spanien','Norwegen','England'],
+ ['Welche Männerstimme ist die tiefste?','Bass','Tenor','Bariton'],['In welcher Stadt steht die Scala?','Mailand','Wien','Paris'],
+ ['Wo finden die Wagner-Festspiele statt?','Bayreuth','Salzburg','Hamburg'],['Aus welcher Oper ist „Nessun dorma“?','Turandot','Carmen','Tosca'],
+ ['Welchen Beruf hat Figaro?','Barbier','Bäcker','Schneider'],['Woraus ist das Hexenhaus bei „Hänsel und Gretel“?','Lebkuchen','Stein','Stroh']].map((a,i)=>({id:'o'+i,q:a[0],a:a.slice(1)}))}];
+const quizzes=()=>(data.settings.find(s=>s.id==='quiz')||{list:QUIZ}).list,playable=()=>quizzes().filter(z=>z.on&&z.q.length);
+const putQuiz=(id,fn)=>{const l=quizzes(),o=l.find(z=>z.id===id),n=fn(o);return put('settings',{id:'quiz',list:o?l.map(z=>z.id===id?n:z).filter(Boolean):l.concat(n)})};
+const newQuiz=id=>{const z=playable().find(z=>z.id===id)||playable()[0],q=mix(z.q.slice()).slice(0,6);return {id:z.id,name:z.name,q,at:0,opt:mix(q[0].a.map((_,i)=>i)),no:[],good:false}};
 const newNum=()=>({c:mix(Array.from({length:gconf().upto},(_,i)=>i+1)),next:1,hint:false});
 const endBox=(a,more)=>`<p class="say"><b>Sehr schön gemacht!</b></p><button class="tile on" data-a="sub" data-v="${a}">Noch einmal</button>${more||''}<button class="tile light" data-a="sub" data-v="spiele">Anderes Spiel</button>`;
 const drawSub=()=>{const k=ui.sub,g=ui.g;let t,b,up=['spiele','Zu den Spielen'];
@@ -446,9 +456,11 @@ const drawSub=()=>{const k=ui.sub,g=ui.g;let t,b,up=['spiele','Zu den Spielen'];
  else if(k==='erzaehl'){t='Erzähl mal';up=['','Zu den Aufgaben'];const l=asks(aconf()),q=l[g.i%l.length],on=wishes().some(w=>w.q===q);
   b=`<p class="ask">${esc(q)}</p>${on?'<p class="say">Ist vorgemerkt. Erzähl davon beim nächsten Anruf oder Besuch.</p>':`<button class="tile on" data-a="wish" data-q="${esc(q)}">Davon möchte ich erzählen</button>`}<button class="tile" style="margin-top:12px" data-a="nextask">Andere Frage</button>`}
  else if(k==='spiele'){t='Spiele';up=['','Zu den Aufgaben'];
-  b='<p class="say">Such dir etwas aus. Du kannst jederzeit aufhören.</p>'+GAMES.filter(x=>!gconf().off.includes(x[0])).map(x=>`<button class="tile" data-a="sub" data-v="${x[0]}">${x[1]}</button>`).join('')}
+  b='<p class="say">Such dir etwas aus. Du kannst jederzeit aufhören.</p>'+GAMES.filter(x=>!gconf().off.includes(x[0])).map(x=>`<button class="tile" data-a="sub" data-v="${x[0]}">${x[1]}</button>`).join('')+playable().map(z=>`<button class="tile" data-a="sub" data-v="quiz" data-n="${esc(z.id)}">${esc(z.name)}</button>`).join('')}
  else if(k==='paare'){t='Paare finden';const fin=g.ok.length===g.cards.length;
   b=`${fin?'':`<p class="say">${g.up.length===2?'Das passt nicht zusammen. Tippe einfach weiter.':'Tippe zwei Karten mit dem gleichen Bild an.'}</p>`}<div class="mem p${g.n}">${g.cards.map((c,i)=>{const ok=g.ok.includes(i),on=ok||g.up.includes(i);return `<button data-a="flip" data-i="${i}" class="${ok?'up ok':on?'up':''}" aria-label="${on?c:'Verdeckte Karte '+(i+1)}">${on?`<svg viewBox="0 0 64 64" aria-hidden="true">${SYM[c]}</svg>${c}`:''}</button>`}).join('')}</div>${fin?endBox('paare',g.n<8?`<button class="tile" data-a="sub" data-v="paare" data-n="${g.n+2}">Mit mehr Karten</button>`:''):''}`}
+ else if(k==='quiz'){t=esc(g.name);const fin=g.at>=g.q.length,p=g.q[g.at];
+  b=fin?`<p class="say"><b>Sehr schön gemacht!</b></p><button class="tile on" data-a="sub" data-v="quiz" data-n="${esc(g.id)}">Noch einmal</button><button class="tile light" data-a="sub" data-v="spiele">Anderes Spiel</button>`:`<p class="say"><b>${esc(p.q)}</b></p>${g.opt.map(o=>`<button class="tile ${g.good&&!o?'on':'light'}" data-a="quiz" data-i="${o}" ${g.no.includes(o)||(g.good&&o)?'hidden':''}>${esc(p.a[o])}</button>`).join('')}${g.good?`<p class="say">Genau!</p><button class="tile" data-a="quiznext">${g.at<g.q.length-1?'Nächste Frage':'Fertig'}</button>`:g.no.length?'<p class="say">Fast. Versuch es noch einmal.</p>':''}`}
  else if(k==='spruch'){t='Sprichwörter';const fin=g.at>=g.q.length,p=(g.L[g.q[g.at]]||[]).map(esc);
   b=fin?endBox('spruch'):`<p class="say">Wie geht es weiter?<br><b>${p[0]} …</b></p>${g.opt.map(o=>`<button class="tile ${g.good&&o===g.q[g.at]?'on':'light'}" data-a="prov" data-i="${o}" ${g.no.includes(o)||(g.good&&o!==g.q[g.at])?'hidden':''}>… ${esc(g.L[o][1])}</button>`).join('')}${g.good?`<p class="say">Genau!</p><button class="tile" data-a="provnext">${g.at<g.q.length-1?'Nächstes Sprichwort':'Fertig'}</button>`:g.no.length?'<p class="say">Fast. Versuch es noch einmal.</p>':''}`}
  else{t='Zahlen der Reihe nach';const fin=g.next>g.c.length;
@@ -525,7 +537,8 @@ const drawLabels=()=>`<h2 class="sub">Kennzeichnungen</h2><p class="hint">Diese 
  ${labels().map(l=>`<button class="row" data-a="editlabel" data-id="${esc(l.id)}">${ic(l.kind)}<div>${esc(l.name)}<small>${l.show?'Sichtbar':'Nur in der Steuerung'}, ${KIND[l.kind]}${l.kind==='post'?` (${l.days||1} ${(l.days||1)>1?'Tage':'Tag'})`:''}</small></div>${ic('next').replace('i next','i go')}</button>`).join('')}
  <button class="btn alt" data-a="newlabel">Neue Kennzeichnung</button>
  <h2 class="sub">Aufgabenansicht</h2><button class="row" data-a="conf"><div>Schriftgröße und Bereiche<small>Schrift ${SIZENAME[conf().size].toLowerCase()}, Musik ${conf().music?'an':'aus'}, Spiele ${conf().games?'an':'aus'}</small></div>${ic('next').replace('i next','i go')}</button>
- <h2 class="sub">Spiele</h2>${conf().games?'':'<p class="hint">Der ganze Bereich ist zurzeit ausgeblendet (siehe „Schriftgröße und Bereiche“).</p>'}${GAMES.map(x=>{const c=gconf();return `<button class="row" data-a="editgame" data-id="${x[0]}"><div>${x[1]}<small>${c.off.includes(x[0])?'Aus':'An'}, ${x[0]==='paare'?c.pairs+' Paare':x[0]==='zahlen'?'1 bis '+c.upto:sayings(c).length+' Sprichwörter'}</small></div>${ic('next').replace('i next','i go')}</button>`}).join('')}
+ <h2 class="sub">Spiele</h2>${conf().games?'':'<p class="hint">Der ganze Bereich ist zurzeit ausgeblendet (siehe „Schriftgröße und Bereiche“).</p>'}${GAMES.map(x=>{const c=gconf();return `<button class="row" data-a="editgame" data-id="${x[0]}"><div>${x[1]}<small>${c.off.includes(x[0])?'Aus':'An'}, ${x[0]==='paare'?c.pairs+' Paare':x[0]==='zahlen'?'1 bis '+c.upto:sayings(c).length+' Sprichwörter'}</small></div>${ic('next').replace('i next','i go')}</button>`}).join('')}${quizzes().map(z=>`<button class="row" data-a="editquiz" data-id="${esc(z.id)}"><div>${esc(z.name)}<small>${!z.q.length?'Noch keine Fragen':(z.on?'An':'Aus')+', '+z.q.length+(z.q.length===1?' Frage':' Fragen')}</small></div>${ic('next').replace('i next','i go')}</button>`).join('')}
+ <button class="btn alt" data-a="newquiz">Neues Quiz</button>
  <h2 class="sub">Erzähl mal</h2><button class="row" data-a="editask"><div>Fragen verwalten<small>${asks(aconf()).length} Fragen in Gebrauch</small></div>${ic('next').replace('i next','i go')}</button>
  <h2 class="sub">Anrufen</h2><button class="row" data-a="tel"><div>Anrufknöpfe<small>${calls().length?esc(calls().map(c=>c.name).join(', ')):'Noch keine eingetragen'}</small></div>${ic('next').replace('i next','i go')}</button>
  <h2 class="sub">Gruß</h2><button class="row" data-a="gruss"><div>Gruß und Antworten<small>${greet().text?'Gruß ist zu sehen':'Zurzeit kein Gruß'}, ${greet().answers.length===1?'1 Antwortknopf':(greet().answers.length||'keine')+' Antwortknöpfe'}</small></div>${ic('next').replace('i next','i go')}</button>
@@ -573,6 +586,9 @@ const drawForm=()=>{const f=ui.form,box=$('#sheet');$('#app').inert=!!f;
   ${(data.labels.find(l=>l.id===v.label)||{}).kind==='post'?`<label class="f">Neuer Tag<input type="date" id="f-to" name="to" min="${add(f.date,1)}" value="${esc(v.to)}"></label>`:''}`}
  else if(f.type==='music'){t=f.id?'Musikstück bearbeiten':'Neues Musikstück';
   b=`<label class="f">Titel<input type="text" id="f-name" name="name" maxlength="60" value="${esc(v.name)}" autocomplete="off"></label><label class="f">Zusatz, z. B. Komponist<input type="text" id="f-note" name="note" maxlength="60" value="${esc(v.note)}" autocomplete="off"></label><label class="f">Link (beginnt mit https://)<input type="text" id="f-url" name="url" inputmode="url" autocapitalize="off" maxlength="400" value="${esc(v.url)}" autocomplete="off"></label>`}
+ else if(f.type==='quiz'){t=f.id?'Quiz bearbeiten':'Neues Quiz';const z=quizzes().find(z=>z.id===f.id);
+  b=`<label class="f">Name<input type="text" id="f-name" name="name" maxlength="40" value="${esc(v.name)}" autocomplete="off"></label>${f.id?`<label class="sw"><input type="checkbox" id="f-on" name="on" ${v.on?'checked':''}>In der Aufgabenansicht anzeigen</label><fieldset class="f"><legend>Fragen</legend><p class="hint" style="font-weight:400">Pro Runde kommen höchstens sechs, zufällig ausgewählt.</p>${(z?z.q:[]).map(q=>`<button type="button" class="row" data-a="editq" data-id="${esc(q.id)}"><div>${esc(q.q)}<small>${esc(q.a[0])}</small></div>${ic('next').replace('i next','i go')}</button>`).join('')}<button type="button" class="btn alt" data-a="editq">Neue Frage</button></fieldset>`:'<p class="hint" style="margin-top:8px">Nach dem Speichern trägst du die Fragen ein.</p>'}`}
+ else if(f.type==='qq'){t=f.id?'Frage bearbeiten':'Neue Frage';b=[['q','Frage',120],['a0','Richtige Antwort',40],['a1','Falsche Antwort',40],['a2','Noch eine falsche Antwort (freiwillig)',40]].map(x=>`<label class="f">${x[1]}<input type="text" id="f-${x[0]}" name="${x[0]}" maxlength="${x[2]}" value="${esc(v[x[0]])}" autocomplete="off"></label>`).join('')+'<p class="hint" style="margin-top:8px">Die Reihenfolge der Antworten mischt die App selbst.</p>'}
  else if(f.type==='game'){t=GAMES.find(x=>x[0]===f.id)[1];
   b=`<label class="sw"><input type="checkbox" id="f-on" name="on" ${v.on?'checked':''}>Dieses Spiel anzeigen</label>`+(f.id==='paare'?`<fieldset class="f"><legend>Karten zu Beginn</legend>${radios('pairs',{4:'4 Paare (leicht)',6:'6 Paare',8:'8 Paare'},String(v.pairs))}</fieldset>`:f.id==='zahlen'?`<fieldset class="f"><legend>Wie viele Zahlen?</legend>${radios('upto',{6:'1 bis 6 (leicht)',9:'1 bis 9',12:'1 bis 12'},String(v.upto))}</fieldset>`:
   `<fieldset class="f"><legend>Eigenes Sprichwort hinzufügen</legend><label class="f" style="margin-top:8px">Anfang<input type="text" id="f-pa" name="pa" maxlength="60" value="${esc(v.pa)}" autocomplete="off" placeholder="Aller guten Dinge"></label><label class="f" style="margin-top:8px">Ende<input type="text" id="f-pb" name="pb" maxlength="60" value="${esc(v.pb)}" autocomplete="off" placeholder="sind drei"></label></fieldset>
@@ -586,7 +602,7 @@ const drawForm=()=>{const f=ui.form,box=$('#sheet');$('#app').inert=!!f;
  else if(f.type==='order'){t='Reihenfolge';b=`<p class="hint" style="margin-top:18px">So stehen die Aufgaben untereinander. Was eine Uhrzeit hat, steht am jeweiligen Tag immer ganz oben.</p>${v.ids.map((k,i)=>{const n=esc(data.tasks.find(t=>t.id===k).name);return `<div class="row"><div>${n}</div><button type="button" class="mini mv" data-a="mv" data-i="${i}" data-v="-1" aria-label="${n} nach oben" ${i?'':'disabled'}>↑</button><button type="button" class="mini mv" data-a="mv" data-i="${i}" data-v="1" aria-label="${n} nach unten" ${i<v.ids.length-1?'':'disabled'}>↓</button></div>`}).join('')}`}
  else if(f.type==='pick'){t='Bei Bedarf';b=`<fieldset class="f"><legend>Auswahl für ${fmt(f.date,{weekday:'long',day:'numeric',month:'long'})}</legend>${data.tasks.filter(k=>k.type==='demand'&&k.active!==false).sort(byName).map(k=>`<label class="sw"><input type="checkbox" id="f-pick-${esc(k.id)}" name="pick" value="${esc(k.id)}" ${v.ids.includes(k.id)?'checked':''}>${esc(k.name)}</label>`).join('')}</fieldset>`}
  else{t='Gruß';b=`<label class="f">Text oben in der Aufgabenansicht<input type="text" id="f-text" name="text" maxlength="100" value="${esc(v.text)}" autocomplete="off"></label><p class="hint" style="margin-top:8px">Leer lassen, um keinen Gruß zu zeigen.</p>${[0,1,2].map(i=>`<label class="f">Antwortknopf ${i+1}<input type="text" id="f-a${i}" name="a${i}" maxlength="40" value="${esc(v['a'+i])}" autocomplete="off"></label>`).join('')}<p class="hint" style="margin-top:8px">Leere Knöpfe erscheinen nicht. Eine Antwort siehst du erst, wenn du die App öffnest. Deshalb besser keine Bitten wie „Ruf mich an“.</p>`}
- const can=f.id&&(f.type==='task'||f.type==='music'||f.type==='photo'||(f.type==='label'&&!f.base));
+ const can=f.id&&(f.type==='task'||f.type==='music'||f.type==='photo'||f.type==='quiz'||f.type==='qq'||(f.type==='label'&&!f.base));
  box.innerHTML=`<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh"><header><div class="wrap"><h2 id="sh" tabindex="-1">${esc(t)}</h2><button data-a="close">Abbrechen</button></div></header><form class="wrap" id="form" novalidate>${b}<p class="err" id="err" role="alert"></p><button class="btn" type="submit">Speichern</button>${can?`<button class="btn del" type="button" data-a="delete">${f.sure?'Wirklich löschen? Noch einmal tippen':'Löschen'}</button>`:''}</form></div>`};
 const openForm=f=>{ui.form=f;drawForm();$('#sh').focus()};
 const closeForm=()=>{ui.form=null;drawForm()};
@@ -623,6 +639,9 @@ $('#sheet').addEventListener('submit',async e=>{e.preventDefault();const f=ui.fo
   if(!l)job=old?del('marks',old.id):Promise.resolve();
   else{const o={by:'steuerung'};if(f.bonus)o.bonus=true;if(l.kind==='post'){if(!date(v.to)||v.to<=f.date)return err('Bitte einen späteren Tag wählen.');o.to=v.to}
    job=old&&old.label===l.id&&old.to===o.to?Promise.resolve():setMark(f.id,f.name,f.date,l,o)}}
+ else if(f.type==='quiz'){const n=v.name.trim();if(!n)return err('Bitte einen Namen eintragen.');const k=f.id||id();if(!f.id)f.next=()=>openForm({type:'quiz',id:k,v:{name:n,on:true}});job=putQuiz(k,z=>Object.assign({id:k,q:[]},z,{name:n,on:!!v.on}))}
+ else if(f.type==='qq'){const a=[v.a0,v.a1,v.a2].map(x=>x.trim()).filter(Boolean),q=v.q.trim();if(!q||!v.a0.trim()||!v.a1.trim())return err('Bitte Frage, richtige und falsche Antwort eintragen.');if(new Set(a.map(x=>x.toLowerCase())).size<a.length)return err('Die Antworten müssen sich unterscheiden.');
+  const n={id:f.id||id(),q,a};job=putQuiz(f.quiz,z=>Object.assign({},z,{q:f.id?z.q.map(o=>o.id===f.id?n:o):z.q.concat(n)}))}
  else if(f.type==='game'){const c=gconf();c.id='spiele';c.off=c.off.filter(x=>x!==f.id).concat(v.on?[]:[f.id]);c.pairs=+v.pairs;c.upto=+v.upto;
   if(f.id==='spruch'){const a=v.pa.trim(),z=v.pb.trim();if(!a!==!z)return err('Bitte Anfang und Ende eintragen.');
    if(a&&PROV.concat(c.own.map(o=>[o.a,o.b])).some(p=>p[0]===a))return err('Dieses Sprichwort gibt es schon.');
@@ -645,7 +664,7 @@ $('#sheet').addEventListener('submit',async e=>{e.preventDefault();const f=ui.fo
   if(on!==(k.dates||[]).includes(f.date))await put('tasks',Object.assign({},k,{dates:on?d.concat(f.date):d}))}})();
  else job=put('settings',{id:'gruss',text:v.text.trim(),answers:[v.a0,v.a1,v.a2].map(a=>a.trim()).filter((a,i,l)=>a&&l.indexOf(a)===i)});
  const b=$('#form [type=submit]');b.disabled=true;
- try{await job;if(ui.form===f)closeForm()}catch(x){b.disabled=false;err('Das wurde nicht gespeichert. Bitte noch einmal versuchen.')}});
+ try{await job;if(ui.form===f){closeForm();if(f.next)f.next();else if(f.back)openForm(f.back)}}catch(x){b.disabled=false;err('Das wurde nicht gespeichert. Bitte noch einmal versuchen.')}});
 
 /* ---------- Lob und Feuerwerk ---------- */
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -698,7 +717,7 @@ const act={
  newmusic:()=>openForm({type:'music',v:{name:'',note:'',url:''}}),
  editmusic:e=>{const m=data.music.find(m=>m.id===e.id);if(m)openForm({type:'music',id:m.id,v:{name:m.name,note:m.note||'',url:m.url||''}})},
  pday:e=>{ui.pd=e.d||null;draw()},pmon:e=>{ui.pm=e.d||null;ui.pd=null;draw();scrollTo(0,0)},
- sub:e=>{ui.pd=ui.pm=null;ui.sub=e.v||null;ui.g=e.v==='paare'?newMem(+e.n||gconf().pairs):e.v==='spruch'?newProv():e.v==='zahlen'?newNum():e.v==='fotos'?{i:0}:e.v==='erzaehl'?{i:Math.max(0,diff('2026-01-01',today()))}:null;draw();scrollTo(0,0)},
+ sub:e=>{ui.pd=ui.pm=null;ui.sub=e.v||null;ui.g=e.v==='paare'?newMem(+e.n||gconf().pairs):e.v==='spruch'?newProv():e.v==='zahlen'?newNum():e.v==='quiz'?newQuiz(e.n):e.v==='fotos'?{i:0}:e.v==='erzaehl'?{i:Math.max(0,diff('2026-01-01',today()))}:null;draw();scrollTo(0,0)},
  photo:e=>{ui.g.i+=+e.v;draw();scrollTo(0,0)},
  editphoto:e=>{const p=photos.find(p=>p.id===e.id);if(p)openForm({type:'photo',id:p.id,v:{text:p.text||'',first:false}})},
  nextask:()=>{ui.g.i++;draw()},
@@ -709,12 +728,17 @@ const act={
  editask:()=>{const c=aconf();openForm({type:'ask',v:{own:c.own.slice(),use:asks(c),pa:''}})},
  flip:e=>{const g=ui.g,i=+e.i;if(g.ok.includes(i))return;if(g.up.length===2)g.up=[];if(g.up.includes(i))return;g.up.push(i);   // offene Karten bleiben liegen, bis weitergetippt wird
   if(g.up.length===2&&g.cards[g.up[0]]===g.cards[g.up[1]]){g.ok=g.ok.concat(g.up);g.up=[]}draw()},
+ quiz:e=>{const g=ui.g,i=+e.i;if(g.good)return;if(!i)g.good=true;else g.no.push(i);draw()},
+ quiznext:()=>{const g=ui.g;g.at++;g.good=false;g.no=[];if(g.at<g.q.length)g.opt=mix(g.q[g.at].a.map((_,i)=>i));draw();scrollTo(0,0)},
+ newquiz:()=>openForm({type:'quiz',v:{name:'',on:true}}),
+ editquiz:e=>{const z=quizzes().find(z=>z.id===e.id);if(z)openForm({type:'quiz',id:z.id,v:{name:z.name,on:z.on}})},
+ editq:e=>{const back=ui.form,z=quizzes().find(z=>z.id===back.id),q=z&&z.q.find(q=>q.id===e.id);openForm({type:'qq',id:q&&q.id,quiz:back.id,back,v:{q:q?q.q:'',a0:q?q.a[0]:'',a1:q?q.a[1]:'',a2:q&&q.a[2]||''}})},
  prov:e=>{const g=ui.g,i=+e.i;if(g.good)return;if(i===g.q[g.at])g.good=true;else g.no.push(i);draw()},
  provnext:()=>{const g=ui.g;g.at++;g.good=false;g.no=[];if(g.at<g.q.length)g.opt=provOpts(g.L,g.q[g.at]);draw();scrollTo(0,0)},
  num:e=>{const g=ui.g,i=+e.i;if(i<g.next)return;if(i===g.next){g.next++;g.hint=false}else g.hint=true;draw()},
  gruss:()=>openForm({type:'gruss',v:{text:greet().text,a0:greet().answers[0]||'',a1:greet().answers[1]||'',a2:greet().answers[2]||''}}),
- close:closeForm,
- delete:async()=>{const f=ui.form;if(!f.sure){f.sure=true;$('[data-a=delete]').textContent='Wirklich löschen? Noch einmal tippen';return}try{await del({task:'tasks',music:'music',label:'labels',photo:'photos'}[f.type],f.id);closeForm()}catch(e){oops(e)}},
+ close:()=>{const b=ui.form&&ui.form.back;closeForm();if(b)openForm(b)},
+ delete:async()=>{const f=ui.form;if(!f.sure){f.sure=true;$('[data-a=delete]').textContent='Wirklich löschen? Noch einmal tippen';return}try{if(f.type==='quiz')await putQuiz(f.id,()=>null);else if(f.type==='qq')await putQuiz(f.quiz,z=>Object.assign({},z,{q:z.q.filter(q=>q.id!==f.id)}));else await del({task:'tasks',music:'music',label:'labels',photo:'photos'}[f.type],f.id);closeForm();if(f.back)openForm(f.back)}catch(e){oops(e)}},
  seed:async()=>{const s=seed();try{for(const c of ['labels','tasks','music'])for(const o of s[c])if(!data[c].some(x=>x.id===o.id))await put(c,o)}catch(e){oops(e)}}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)act[b.dataset.a](Object.assign({},b.dataset))});
@@ -734,7 +758,7 @@ document.addEventListener('change',async e=>{if(e.target.id==='addphoto'){const 
  if(e.target.id!=='restore'||!e.target.files[0])return;
  try{const j=JSON.parse(await e.target.files[0].text()),ok=j&&j.app==='aufgaben'&&j.data&&Object.keys(j.data).every(c=>COLS.concat('photos').includes(c)&&Array.isArray(j.data[c])&&j.data[c].every(o=>o&&/^[\w.-]+$/.test(o.id)));if(!ok)throw 0;
   openForm({type:'restore',data:j.data,v:{}})}catch(x){toast('Diese Datei ist keine Sicherung der Aufgaben-App.')}e.target.value=''});
-addEventListener('keydown',e=>{if(e.key==='Escape'&&ui.form)closeForm()});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&ui.form)act.close()});
 addEventListener('hashchange',()=>{closeForm();draw()});
 /* Tageswechsel: um Mitternacht erscheint von selbst der neue Tag */
 const tick=()=>{if(shownDay!==today()){shownDay=today();ui.sub=null;ui.g=null}if(!busy)draw()};
