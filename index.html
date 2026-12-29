@@ -158,6 +158,8 @@ svg.i{width:1em;height:1em;flex:none;fill:none;stroke:currentColor;stroke-width:
 .msg .ans button{margin:8px 8px 0 0}
 .msg .sent{display:flex;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
 .msg .sent p{flex:1;margin-right:10px;overflow-wrap:break-word}
+.answer{background:#fff3c4;border-left:6px solid var(--sun);border-radius:12px;padding:12px 16px;margin:0 0 16px;overflow-wrap:break-word}
+.answer h3{font-size:15px;margin:0;color:var(--ink)}.answer p{font-size:21px;font-weight:700;line-height:1.25;margin:2px 0}.answer small{font-size:15px;color:var(--ink)}
 .mini.mv{min-width:48px;min-height:48px;font-size:22px}.mini:disabled{opacity:.3}
 .mini{min-height:44px;padding:0 12px;border:2px solid var(--ink);border-radius:10px;font-size:15px;font-weight:700;margin-left:10px}
 .row .go{font-size:18px;color:var(--soft);margin:0 0 0 8px}
@@ -495,8 +497,8 @@ const drawPlan=()=>{
  const x=ui.date||today(),t=today(),r=ui.range;let head,body;
  if(r==='day'){const l=itemsFor(x),c=count(l),b=data.marks.filter(m=>m.date===x&&m.bonus);
   head=(x===t?'Heute, ':'')+fmt(x,{weekday:x===t?'short':'long',day:'numeric',month:'long'});
-  body=sumBar(c,'erledigt')+(l.map(i=>itemRow(i,x)).join('')||'<p class="hint">An diesem Tag steht nichts an.</p>')+(b.length?`<h3 class="sub">Freiwillig gemacht</h3>${b.map(m=>itemRow({id:m.task,name:m.name,mark:m},x)).join('')}`:'')+
-  (replies().some(a=>a.date===x)?`<h3 class="sub">Antwort auf deinen Gruß</h3>${replies().filter(a=>a.date===x).map(a=>`<div class="row"><div>${esc(a.text)}<small>um ${new Date(a.at).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} Uhr auf „${esc(a.to)}“</small></div></div>`).join('')}`:'')+
+  body=replies().filter(a=>a.date===x).map(a=>`<div class="answer"><h3>Antwort auf deinen Gruß</h3><p>${esc(a.text)}</p><small>um ${new Date(a.at).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} Uhr auf „${esc(a.to)}“</small></div>`).join('')+
+  sumBar(c,'erledigt')+(l.map(i=>itemRow(i,x)).join('')||'<p class="hint">An diesem Tag steht nichts an.</p>')+(b.length?`<h3 class="sub">Freiwillig gemacht</h3>${b.map(m=>itemRow({id:m.task,name:m.name,mark:m},x)).join('')}`:'')+
   (x===t&&wishes().length?`<h3 class="sub">Zum Erzählen vorgemerkt</h3>${wishes().map(w=>`<div class="row"><div>${esc(w.q)}<small>vorgemerkt am ${new Date(w.at).toLocaleDateString('de-DE',{day:'numeric',month:'long'})}</small></div><button class="mini" data-a="unwish" data-q="${esc(w.q)}">Besprochen</button></div>`).join('')}`:'')+
   (x>=t&&data.tasks.some(k=>k.type==='demand'&&k.active!==false)?`<button class="btn" data-a="pick" data-d="${x}">Aufgabe bei Bedarf dazunehmen</button>`:'')+
   (x===t?`<button class="btn alt" data-a="gruss">Gruß auf dem Aufgaben-Handy ändern</button>`:'');}
