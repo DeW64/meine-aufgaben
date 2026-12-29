@@ -17,7 +17,7 @@ function start() {
   const auth = getAuth(app);
   const fs = initializeFirestore(app, {
     ignoreUndefinedProperties: true,
-    localCache: persistentLocalCache({tabManager: persistentMultipleTabManager()})
+    localCache: persistentLocalCache({cacheSizeBytes: 100 * 1024 * 1024, tabManager: persistentMultipleTabManager()})
   });
   if (emulator) {
     connectAuthEmulator(auth, emulator.auth, {disableWarnings: true});

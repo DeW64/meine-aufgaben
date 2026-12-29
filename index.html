@@ -5,7 +5,7 @@
 <title>Meine Aufgaben</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#17609f">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -116,6 +116,13 @@ svg.i{width:1em;height:1em;flex:none;fill:none;stroke:currentColor;stroke-width:
 .calls svg{font-size:max(24px,calc(32px*var(--k)));margin-bottom:4px}
 .calls span{max-width:100%;overflow-wrap:anywhere;word-break:break-word}
 .free button:last-child:nth-child(odd){grid-column:1/-1}
+.photo{margin:0 0 18px}
+.photo img{display:block;width:100%;max-height:62vh;object-fit:contain;border-radius:16px;background:var(--zone)}
+.photo figcaption{margin-top:12px;font-weight:700;font-size:max(19px,calc(30px*var(--k)));line-height:1.25;overflow-wrap:break-word}
+.pform{display:block;max-width:100%;max-height:45vh;margin:18px auto 0;border-radius:12px}
+.thumbs{display:flex;flex-wrap:wrap;margin:8px -4px 14px}
+.thumbs button{width:25%;padding:4px}
+.thumbs img{display:block;width:100%;height:80px;object-fit:cover;border-radius:10px;background:var(--zone)}
 .ask{border:3px solid var(--ink);border-radius:20px;padding:26px 18px;font-weight:700;font-size:max(24px,calc(38px*var(--k)));line-height:1.25;margin-bottom:18px}
 .mem{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-gap:10px;margin-bottom:18px}
 .mem.p4{grid-template-columns:repeat(2,minmax(0,1fr));max-width:340px;margin-left:auto;margin-right:auto}
@@ -255,6 +262,23 @@ const COLS=['tasks','labels','marks','settings','music'];
 let data={tasks:[],labels:[],marks:[],settings:[],music:[]},mode='load',stale=false,db=null,ready={},role='',offline=false;
 const LS='aufgaben-v1';
 const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}};
+/* Fotos gibt es nur mit eigener Datenbank. Sie laden getrennt, damit die Aufgaben nicht darauf warten */
+let photos=[];const PMAX=40,purl={};
+const loadPhotos=()=>db.collection('photos').onSnapshot(s=>{
+ photos=s.docs.map(d=>Object.assign({},d.data(),{id:d.id})).filter(p=>/^data:image\/jpeg;base64,/.test(p.src)).sort((a,b)=>(a.order||0)-(b.order||0));
+ Object.keys(purl).filter(k=>!photos.some(p=>p.id===k)).forEach(k=>{URL.revokeObjectURL(purl[k]);delete purl[k]});
+ photos.forEach(p=>{if(!purl[p.id]){const b=atob(p.src.split(',')[1]),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);purl[p.id]=URL.createObjectURL(new Blob([u],{type:'image/jpeg'}))}});
+ draw()},()=>{});
+/* Verkleinern im Handy. Dabei fallen auch Aufnahmeort und andere Zusatzdaten weg */
+const shrink=file=>new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();im.onerror=()=>{URL.revokeObjectURL(u);no()};im.onload=()=>{
+ let side=1280,q=.82,out;const c=document.createElement('canvas');
+ do{const k=Math.min(1,side/Math.max(im.naturalWidth,im.naturalHeight));c.width=Math.max(1,Math.round(im.naturalWidth*k));c.height=Math.max(1,Math.round(im.naturalHeight*k));
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);out=c.toDataURL('image/jpeg',q);side*=.85;q=Math.max(.6,q-.05)}while(out.length>420000&&side>300);
+ URL.revokeObjectURL(u);/^data:image\/jpeg/.test(out)?ok(out):no()};im.src=u});
+const addPhotos=async files=>{const room=PMAX-photos.length,l=[].slice.call(files,0,Math.max(0,room));let n=0,bad=files.length-l.length;
+ for(const f of l){toast(`Foto ${n+1} von ${l.length} wird gespeichert …`);
+  try{const src=await shrink(f);await put('photos',{id:'p'+Date.now().toString(36)+n,src,text:'',order:Date.now()});n++}catch(e){bad++}}
+ toast(bad?`${n} gespeichert, ${bad} nicht. ${files.length>room?`Mehr als ${PMAX} Fotos passen nicht ins Album.`:'Bitte versuche es mit einem anderen Bild.'}`:n===1?'Das Foto ist im Album.':`${n} Fotos sind im Album.`)};
 const saveLocal=()=>ls(LS,JSON.stringify(data));
 const loadLocal=()=>{let d=null;try{d=JSON.parse(ls(LS))}catch(e){}data=d&&d.tasks?d:seed();if(!data.music)data.music=MUSIC;data.tasks=data.tasks.map(unnumber);data.marks=data.marks.map(unnumber);if(!d)saveLocal();mode='local';draw()};
 const put=(col,o)=>{
@@ -283,7 +307,8 @@ const connect=async()=>{
    else if(!t)t=setTimeout(()=>{stale=true;draw()},10000);
    draw();
   },()=>{clearTimeout(t);mode='lost';draw()});
- }};
+ }
+ if(window.appBackend)loadPhotos()};
 addEventListener('storage',e=>{if(e.key===LS&&mode==='local')loadLocal()});
 
 /* ---------- Welche Aufgabe ist wann dran? ---------- */
@@ -403,6 +428,8 @@ const endBox=(a,more)=>`<p class="say"><b>Sehr schön gemacht!</b></p><button cl
 const drawSub=()=>{const k=ui.sub,g=ui.g;let t,b,up=['spiele','Zu den Spielen'];
  if(k==='musik'){t='Musik';up=['','Zu den Aufgaben'];
   b=data.music.slice().sort((a,b)=>(a.order||0)-(b.order||0)).map(m=>`<div class="song"><div>${esc(m.name)}<small>${esc(m.note)}</small></div>${/^https:\/\//.test(m.url)?`<a href="${esc(m.url)}" target="_blank" rel="noopener" aria-label="${esc(m.name)} anhören">Anhören</a>`:''}</div>`).join('')||'<p class="say">Hier ist noch keine Musik eingetragen.</p>'}
+ else if(k==='fotos'){t='Fotos';up=['','Zu den Aufgaben'];const n=photos.length,p=photos[(g.i%n+n)%n];
+  b=`<figure class="photo"><img src="${purl[p.id]}" alt="${esc(p.text)||'Foto'}">${p.text?`<figcaption>${esc(p.text)}</figcaption>`:''}</figure>${n>1?'<button class="tile on" data-a="photo" data-v="1">Nächstes Foto</button><button class="tile light" style="margin-top:12px" data-a="photo" data-v="-1">Foto davor</button>':''}`}
  else if(k==='erzaehl'){t='Erzähl mal';up=['','Zu den Aufgaben'];const l=asks(aconf()),q=l[g.i%l.length],on=wishes().some(w=>w.q===q);
   b=`<p class="ask">${esc(q)}</p>${on?'<p class="say">Ist vorgemerkt. Erzähl davon beim nächsten Anruf oder Besuch.</p>':`<button class="tile on" data-a="wish" data-q="${esc(q)}">Davon möchte ich erzählen</button>`}<button class="tile" style="margin-top:12px" data-a="nextask">Andere Frage</button>`}
  else if(k==='spiele'){t='Spiele';up=['','Zu den Aufgaben'];
@@ -430,7 +457,7 @@ const drawCal=()=>{const t=today(),keep=i=>!(i.mark&&i.mark.kind==='post');let b
   <button class="tile" style="margin-top:22px" data-a="pmon" data-d="${cur?nx:''}">${cur?fmt(nx,{month:'long'})+' ansehen':'Zurück zu '+fmt(t,{month:'long'})}</button>`}
  return `<div class="subhead"><div class="wrap"><h1 style="padding-top:10px">${h}</h1></div></div><div class="wrap day">${ftabs(ui.sub)}<div class="agenda">${b}</div></div>`};
 const drawDay=()=>{
- const S=conf(),isCal=ui.sub==='woche'||ui.sub==='monat';if(isCal&&S.cal)return drawCal();if(ui.sub&&!isCal&&(ui.sub==='erzaehl'?S.talk:ui.sub==='musik'?S.music:S.anyGame&&!gconf().off.includes(ui.sub)))return drawSub();
+ const S=conf(),isCal=ui.sub==='woche'||ui.sub==='monat';if(isCal&&S.cal)return drawCal();if(ui.sub&&!isCal&&(ui.sub==='erzaehl'?S.talk:ui.sub==='fotos'?photos.length:ui.sub==='musik'?S.music:S.anyGame&&!gconf().off.includes(ui.sub)))return drawSub();
  const x=today(),l=itemsFor(x),c=count(l),open=l.filter(i=>!i.mark&&!early(i)&&!late(i)),later=l.filter(i=>!i.mark&&early(i)).sort((a,b)=>a.from-b.from),missed=l.some(i=>!i.mark&&late(i)),rest=l.filter(i=>i.mark),h=new Date().getHours();
  const L=labels().filter(b=>b.show),main=L.find(b=>b.kind==='done')||LABELS[0],more=L.filter(b=>b!==main);
  const G=greet(),msg=G.text,mine=replies().find(a=>a.date===x&&a.to===msg);
@@ -443,7 +470,7 @@ const drawDay=()=>{
  ${!open.length?`<p class="calm">${!l.length?'Heute stehen keine Aufgaben an.':later.length?`Im Moment ist nichts offen. Ab ${later[0].from} Uhr: ${esc(later[0].name)}.`:c.fail||missed||!c.done?'Genug für heute. Du kannst dich ausruhen.':'Alle Aufgaben sind erledigt. Das hast du gut gemacht.'}</p>`:''}
  ${sug.length?`<h2>Wenn du noch magst</h2>${sug.map(t=>`<section class="card"><h3>${esc(t.name)}</h3><button class="big" data-a="bonus" data-id="${esc(t.id)}">${ic('done')}${esc(main.name)}</button></section>`).join('')}<button class="big enough" data-a="enough">Für heute ist es genug</button>`:''}
  ${rest.length||bonus.length?`<h2>Schon eingetragen</h2>${rest.concat(bonus.map(m=>({id:m.task,name:m.name,mark:m}))).map(i=>`<div class="donerow ${esc(i.mark.kind)}">${ic(i.mark.kind)}<div>${esc(i.name)}<small>${esc(labelName(i.mark))}${i.mark.kind==='done'&&!i.mark.by?` um ${clock(i.mark.at)} Uhr`:''}</small></div><button data-a="undo" data-id="${esc(i.mark.id)}" aria-label="${esc(i.name)} zurücknehmen">Zurück</button></div>`).join('')}`:''}
- ${S.music||S.anyGame||S.talk?`<h2>Zeit für dich</h2><div class="two free">${S.music?'<button data-a="sub" data-v="musik">Musik</button>':''}${S.anyGame?'<button data-a="sub" data-v="spiele">Spiele</button>':''}${S.talk?'<button data-a="sub" data-v="erzaehl">Erzähl mal</button>':''}</div>`:''}
+ ${S.music||S.anyGame||S.talk||photos.length?`<h2>Zeit für dich</h2><div class="two free">${photos.length?'<button data-a="sub" data-v="fotos">Fotos</button>':''}${S.music?'<button data-a="sub" data-v="musik">Musik</button>':''}${S.anyGame?'<button data-a="sub" data-v="spiele">Spiele</button>':''}${S.talk?'<button data-a="sub" data-v="erzaehl">Erzähl mal</button>':''}</div>`:''}
  ${locked()?'':'<button class="quiet" data-a="view" data-v="">Ansicht wechseln</button>'}</div>`};
 
 const itemRow=(i,x)=>{const m=i.mark,k=m?m.kind:x>today()?'plan':'open';
@@ -489,6 +516,7 @@ const drawLabels=()=>`<h2 class="sub">Kennzeichnungen</h2><p class="hint">Diese 
  <h2 class="sub">Erzähl mal</h2><button class="row" data-a="editask"><div>Fragen verwalten<small>${asks(aconf()).length} Fragen in Gebrauch</small></div>${ic('next').replace('i next','i go')}</button>
  <h2 class="sub">Anrufen</h2><button class="row" data-a="tel"><div>Anrufknöpfe<small>${calls().length?esc(calls().map(c=>c.name).join(', ')):'Noch keine eingetragen'}</small></div>${ic('next').replace('i next','i go')}</button>
  <h2 class="sub">Gruß</h2><button class="row" data-a="gruss"><div>Gruß und Antworten<small>${greet().text?'Gruß ist zu sehen':'Zurzeit kein Gruß'}, ${greet().answers.length===1?'1 Antwortknopf':(greet().answers.length||'keine')+' Antwortknöpfe'}</small></div>${ic('next').replace('i next','i go')}</button>
+ ${window.appBackend?`<h2 class="sub">Fotoalbum</h2><p class="hint">${photos.length?`${photos.length} von höchstens ${PMAX} Fotos. Tippe auf ein Foto, um einen Text dazuzuschreiben.`:'Noch keine Fotos. Der Bereich erscheint, sobald du das erste hinzufügst.'}</p>${photos.length?`<div class="thumbs">${photos.map((p,i)=>`<button data-a="editphoto" data-id="${esc(p.id)}" aria-label="${esc(p.text)||'Foto '+(i+1)+' ohne Text'}"><img src="${purl[p.id]}" alt=""></button>`).join('')}</div>`:''}<label class="btn alt filebtn">Fotos hinzufügen<input type="file" id="addphoto" accept="image/*" multiple></label>`:''}
  <h2 class="sub">Musik</h2><p class="hint">Die Links öffnen sich außerhalb der App. Bitte einmal selbst antippen und prüfen.</p>
  ${data.music.slice().sort((a,b)=>(a.order||0)-(b.order||0)).map(m=>`<button class="row" data-a="editmusic" data-id="${esc(m.id)}"><div>${esc(m.name)}<small>${esc(m.note)}</small></div>${ic('next').replace('i next','i go')}</button>`).join('')}
  <button class="btn alt" data-a="newmusic">Neues Musikstück</button>
@@ -535,15 +563,16 @@ const drawForm=()=>{const f=ui.form,box=$('#sheet');$('#app').inert=!!f;
   b=`<label class="sw"><input type="checkbox" id="f-on" name="on" ${v.on?'checked':''}>Dieses Spiel anzeigen</label>`+(f.id==='paare'?`<fieldset class="f"><legend>Karten zu Beginn</legend>${radios('pairs',{4:'4 Paare (leicht)',6:'6 Paare',8:'8 Paare'},String(v.pairs))}</fieldset>`:f.id==='zahlen'?`<fieldset class="f"><legend>Wie viele Zahlen?</legend>${radios('upto',{6:'1 bis 6 (leicht)',9:'1 bis 9',12:'1 bis 12'},String(v.upto))}</fieldset>`:
   `<fieldset class="f"><legend>Eigenes Sprichwort hinzufügen</legend><label class="f" style="margin-top:8px">Anfang<input type="text" id="f-pa" name="pa" maxlength="60" value="${esc(v.pa)}" autocomplete="off" placeholder="Aller guten Dinge"></label><label class="f" style="margin-top:8px">Ende<input type="text" id="f-pb" name="pb" maxlength="60" value="${esc(v.pb)}" autocomplete="off" placeholder="sind drei"></label></fieldset>
   <fieldset class="f"><legend>Diese Sprichwörter verwenden</legend>${v.own.length?'<p class="hint" style="font-weight:400">Eigene, die du abwählst, werden gelöscht.</p>':''}${v.own.map(o=>[o.a,o.b]).concat(PROV).map((p,i)=>`<label class="sw" style="margin-top:6px;font-weight:400"><input type="checkbox" id="f-prv-${i}" name="prv" value="${esc(p[0])}" ${v.use.includes(p[0])?'checked':''}><span>${esc(p[0])} ${esc(p[1])}</span></label>`).join('')}</fieldset>`)}
- else if(f.type==='restore'){t='Sicherung einspielen';b=`<p style="margin-top:18px">Die Datei enthält ${(f.data.tasks||[]).length} Aufgaben, ${(f.data.marks||[]).length} Einträge und ${(f.data.music||[]).length} Musikstücke. Gleiche Einträge werden überschrieben, alles andere bleibt.</p>`}
+ else if(f.type==='restore'){t='Sicherung einspielen';b=`<p style="margin-top:18px">Die Datei enthält ${(f.data.tasks||[]).length} Aufgaben, ${(f.data.marks||[]).length} Einträge, ${(f.data.music||[]).length} Musikstücke und ${(f.data.photos||[]).length} Fotos. Gleiche Einträge werden überschrieben, alles andere bleibt.</p>`}
  else if(f.type==='ask'){t='Fragen für „Erzähl mal“';
   b=`<label class="f">Eigene Frage hinzufügen<input type="text" id="f-pa" name="pa" maxlength="100" value="${esc(v.pa)}" autocomplete="off"></label><fieldset class="f"><legend>Diese Fragen verwenden</legend><p class="hint" style="font-weight:400">Wähle ab, was traurige Erinnerungen wecken könnte.${v.own.length?' Eigene, die du abwählst, werden gelöscht.':''}</p>${v.own.concat(ASK).map((q,i)=>`<label class="sw" style="margin-top:6px;font-weight:400"><input type="checkbox" id="f-prv-${i}" name="prv" value="${esc(q)}" ${v.use.includes(q)?'checked':''}><span>${esc(q)}</span></label>`).join('')}</fieldset>`}
  else if(f.type==='conf'){t='Aufgabenansicht';b=`<fieldset class="f"><legend>${role?'Schriftgröße auf dem Aufgaben-Handy':'Schriftgröße'}</legend>${radios('size',SIZENAME,v.size)}</fieldset>${role?`<fieldset class="f"><legend>Schriftgröße auf diesem Gerät</legend>${radios('mine',SIZENAME,v.mine)}</fieldset><p class="hint" style="margin-top:8px">Gilt nur hier, wenn du dir „Aufgaben von heute“ ansiehst.</p>`:''}<label class="sw"><input type="checkbox" id="f-music" name="music" ${v.music?'checked':''}>Musik anzeigen</label><label class="sw"><input type="checkbox" id="f-cal" name="cal" ${v.cal?'checked':''}>Woche und Monat anzeigen</label><label class="sw"><input type="checkbox" id="f-games" name="games" ${v.games?'checked':''}>Spiele anzeigen</label><label class="sw"><input type="checkbox" id="f-talk" name="talk" ${v.talk?'checked':''}>„Erzähl mal“ anzeigen</label>`}
  else if(f.type==='tel'){t='Anrufknöpfe';b=[0,1,2].map(i=>`<fieldset class="f"><legend>Knopf ${i+1}</legend><label class="f" style="margin-top:6px">Name<input type="text" id="f-n${i}" name="n${i}" maxlength="24" value="${esc(v['n'+i])}" autocomplete="off"></label><label class="f" style="margin-top:10px">Telefonnummer<input type="tel" id="f-t${i}" name="t${i}" maxlength="24" value="${esc(v['t'+i])}" autocomplete="off"></label></fieldset>`).join('')+'<p class="hint" style="margin-top:12px">Leere Knöpfe erscheinen nicht. Je nach Handy muss der Anruf nach dem Antippen noch einmal bestätigt werden.</p>'}
+ else if(f.type==='photo'){t='Foto';b=`<img class="pform" src="${purl[f.id]||''}" alt=""><label class="f">Text unter dem Foto<input type="text" id="f-text" name="text" maxlength="120" value="${esc(v.text)}" autocomplete="off"></label><p class="hint" style="margin-top:8px">Zum Beispiel wer zu sehen ist, wo und wann.</p><label class="sw"><input type="checkbox" id="f-first" name="first" ${v.first?'checked':''}>Als erstes Foto zeigen</label>`}
  else if(f.type==='order'){t='Reihenfolge';b=`<p class="hint" style="margin-top:18px">So stehen die Aufgaben untereinander. Was eine Uhrzeit hat, steht am jeweiligen Tag immer ganz oben.</p>${v.ids.map((k,i)=>{const n=esc(data.tasks.find(t=>t.id===k).name);return `<div class="row"><div>${n}</div><button type="button" class="mini mv" data-a="mv" data-i="${i}" data-v="-1" aria-label="${n} nach oben" ${i?'':'disabled'}>↑</button><button type="button" class="mini mv" data-a="mv" data-i="${i}" data-v="1" aria-label="${n} nach unten" ${i<v.ids.length-1?'':'disabled'}>↓</button></div>`}).join('')}`}
  else if(f.type==='pick'){t='Bei Bedarf';b=`<fieldset class="f"><legend>Auswahl für ${fmt(f.date,{weekday:'long',day:'numeric',month:'long'})}</legend>${data.tasks.filter(k=>k.type==='demand'&&k.active!==false).sort(byName).map(k=>`<label class="sw"><input type="checkbox" id="f-pick-${esc(k.id)}" name="pick" value="${esc(k.id)}" ${v.ids.includes(k.id)?'checked':''}>${esc(k.name)}</label>`).join('')}</fieldset>`}
  else{t='Gruß';b=`<label class="f">Text oben in der Aufgabenansicht<input type="text" id="f-text" name="text" maxlength="100" value="${esc(v.text)}" autocomplete="off"></label><p class="hint" style="margin-top:8px">Leer lassen, um keinen Gruß zu zeigen.</p>${[0,1,2].map(i=>`<label class="f">Antwortknopf ${i+1}<input type="text" id="f-a${i}" name="a${i}" maxlength="40" value="${esc(v['a'+i])}" autocomplete="off"></label>`).join('')}<p class="hint" style="margin-top:8px">Leere Knöpfe erscheinen nicht. Eine Antwort siehst du erst, wenn du die App öffnest. Deshalb besser keine Bitten wie „Ruf mich an“.</p>`}
- const can=f.id&&(f.type==='task'||f.type==='music'||(f.type==='label'&&!f.base));
+ const can=f.id&&(f.type==='task'||f.type==='music'||f.type==='photo'||(f.type==='label'&&!f.base));
  box.innerHTML=`<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh"><header><div class="wrap"><h2 id="sh" tabindex="-1">${esc(t)}</h2><button data-a="close">Abbrechen</button></div></header><form class="wrap" id="form" novalidate>${b}<p class="err" id="err" role="alert"></p><button class="btn" type="submit">Speichern</button>${can?`<button class="btn del" type="button" data-a="delete">${f.sure?'Wirklich löschen? Noch einmal tippen':'Löschen'}</button>`:''}</form></div>`};
 const openForm=f=>{ui.form=f;drawForm();$('#sh').focus()};
 const closeForm=()=>{ui.form=null;drawForm()};
@@ -593,6 +622,7 @@ $('#sheet').addEventListener('submit',async e=>{e.preventDefault();const f=ui.fo
   job=put('settings',{id:'telefon',list:l})}
  else if(f.type==='music'){const u=v.url.trim(),old=data.music.find(m=>m.id===f.id);if(!/^https:\/\/[^\s]+$/.test(u))return err('Bitte einen Link eintragen, der mit https:// beginnt.');
   job=put('music',{id:f.id||id(),name:v.name.trim(),note:v.note.trim(),url:u,order:old?old.order:Math.max(0,...data.music.map(m=>m.order||0))+1})}
+ else if(f.type==='photo'){const p=photos.find(p=>p.id===f.id);if(!p)return err('Dieses Foto gibt es nicht mehr.');job=put('photos',Object.assign({},p,{text:v.text.trim()},v.first?{order:Math.min(...photos.map(p=>p.order||0))-1}:{}))}
  else if(f.type==='order')job=Promise.all(v.ids.map((k,i)=>{const t=data.tasks.find(t=>t.id===k);return t&&t.order!==(i+1)*10?put('tasks',Object.assign({},t,{order:(i+1)*10})):0}));
  else if(f.type==='pick')job=(async()=>{for(const k of data.tasks.filter(k=>k.type==='demand')){const d=(k.dates||[]).filter(z=>z!==f.date&&z>=add(today(),-100)),on=v.ids.includes(k.id);
   if(on!==(k.dates||[]).includes(f.date))await put('tasks',Object.assign({},k,{dates:on?d.concat(f.date):d}))}})();
@@ -632,8 +662,8 @@ const act={
  lock:()=>{ls('aufgaben-sperre','1');goTo('heute');if(!locked())toast('Die Sperre lässt sich auf diesem Gerät nicht speichern.')},
  setupend:()=>{ui.setup=false;draw();scrollTo(0,0)},
  signout:async()=>{const b=await window.appBackend;await b.signOut()},
- backup:async()=>{const b=await window.appBackend;try{const all=await b.readAll(COLS);const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'aufgaben',version:1,data:all})],{type:'application/json'}));a.download='aufgaben-sicherung-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}catch(e){toast('Die Sicherung hat nicht geklappt. Bitte prüfe die Internetverbindung.')}},
- async restore(){const d=ui.form.data;await Promise.all(COLS.map(c=>Promise.all((d[c]||[]).map(o=>put(c,o)))))},
+ backup:async()=>{const b=await window.appBackend;try{const all=await b.readAll(COLS.concat('photos'));const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'aufgaben',version:1,data:all})],{type:'application/json'}));a.download='aufgaben-sicherung-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}catch(e){toast('Die Sicherung hat nicht geklappt. Bitte prüfe die Internetverbindung.')}},
+ async restore(){const d=ui.form.data;await Promise.all(COLS.concat('photos').map(c=>Promise.all((d[c]||[]).map(o=>put(c,o)))))},
  enough:()=>{ls('aufgaben-genug',today());draw();scrollTo(0,0)},
  undo:e=>del('marks',e.id).catch(oops),
  editmark:e=>{const m=markOf(e.id,e.d),t=data.tasks.find(t=>t.id===e.id);openForm({type:'mark',id:e.id,date:e.d,name:t?t.name:m.name,bonus:!!(m&&m.bonus),v:{label:m?m.label:'',to:m&&m.to||add(e.d,1)}})},
@@ -651,7 +681,9 @@ const act={
  newmusic:()=>openForm({type:'music',v:{name:'',note:'',url:''}}),
  editmusic:e=>{const m=data.music.find(m=>m.id===e.id);if(m)openForm({type:'music',id:m.id,v:{name:m.name,note:m.note||'',url:m.url||''}})},
  pday:e=>{ui.pd=e.d||null;draw()},pmon:e=>{ui.pm=e.d||null;ui.pd=null;draw();scrollTo(0,0)},
- sub:e=>{ui.pd=ui.pm=null;ui.sub=e.v||null;ui.g=e.v==='paare'?newMem(+e.n||gconf().pairs):e.v==='spruch'?newProv():e.v==='zahlen'?newNum():e.v==='erzaehl'?{i:Math.max(0,diff('2026-01-01',today()))}:null;draw();scrollTo(0,0)},
+ sub:e=>{ui.pd=ui.pm=null;ui.sub=e.v||null;ui.g=e.v==='paare'?newMem(+e.n||gconf().pairs):e.v==='spruch'?newProv():e.v==='zahlen'?newNum():e.v==='fotos'?{i:0}:e.v==='erzaehl'?{i:Math.max(0,diff('2026-01-01',today()))}:null;draw();scrollTo(0,0)},
+ photo:e=>{ui.g.i+=+e.v;draw();scrollTo(0,0)},
+ editphoto:e=>{const p=photos.find(p=>p.id===e.id);if(p)openForm({type:'photo',id:p.id,v:{text:p.text||'',first:false}})},
  nextask:()=>{ui.g.i++;draw()},
  async wish(e){if(busy)return;busy=true;try{await setInbox({list:wishes().concat({q:e.q,at:new Date().toISOString()}).slice(-20)})}catch(z){oops(z)}busy=false;draw()},
  async reply(e){const g=greet(),t=g.answers[+e.i];if(busy||!t)return;busy=true;try{await setInbox({replies:replies().filter(a=>!(a.date===today()&&a.to===g.text)).concat({text:t,to:g.text,date:today(),at:new Date().toISOString()}).slice(-60)})}catch(z){oops(z)}busy=false;draw()},
@@ -665,7 +697,7 @@ const act={
  num:e=>{const g=ui.g,i=+e.i;if(i<g.next)return;if(i===g.next){g.next++;g.hint=false}else g.hint=true;draw()},
  gruss:()=>openForm({type:'gruss',v:{text:greet().text,a0:greet().answers[0]||'',a1:greet().answers[1]||'',a2:greet().answers[2]||''}}),
  close:closeForm,
- delete:async()=>{const f=ui.form;if(!f.sure){f.sure=true;$('[data-a=delete]').textContent='Wirklich löschen? Noch einmal tippen';return}try{await del({task:'tasks',music:'music',label:'labels'}[f.type],f.id);closeForm()}catch(e){oops(e)}},
+ delete:async()=>{const f=ui.form;if(!f.sure){f.sure=true;$('[data-a=delete]').textContent='Wirklich löschen? Noch einmal tippen';return}try{await del({task:'tasks',music:'music',label:'labels',photo:'photos'}[f.type],f.id);closeForm()}catch(e){oops(e)}},
  seed:async()=>{const s=seed();try{for(const c of ['labels','tasks','music'])for(const o of s[c])if(!data[c].some(x=>x.id===o.id))await put(c,o)}catch(e){oops(e)}}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)act[b.dataset.a](Object.assign({},b.dataset))});
@@ -681,8 +713,9 @@ for(const n of ['pointerup','pointercancel'])addEventListener(n,letGo,true);
 /* verhindert, dass das iPhone langes Drücken als Scrollen oder Textauswahl deutet */
 document.addEventListener('touchstart',e=>{if(isHead(e))e.preventDefault()},{passive:false});
 addEventListener('contextmenu',e=>{if(isHead(e))e.preventDefault()});
-document.addEventListener('change',async e=>{if(e.target.id!=='restore'||!e.target.files[0])return;
- try{const j=JSON.parse(await e.target.files[0].text()),ok=j&&j.app==='aufgaben'&&j.data&&Object.keys(j.data).every(c=>COLS.includes(c)&&Array.isArray(j.data[c])&&j.data[c].every(o=>o&&/^[\w.-]+$/.test(o.id)));if(!ok)throw 0;
+document.addEventListener('change',async e=>{if(e.target.id==='addphoto'){const l=[].slice.call(e.target.files);e.target.value='';if(l.length)await addPhotos(l);return}
+ if(e.target.id!=='restore'||!e.target.files[0])return;
+ try{const j=JSON.parse(await e.target.files[0].text()),ok=j&&j.app==='aufgaben'&&j.data&&Object.keys(j.data).every(c=>COLS.concat('photos').includes(c)&&Array.isArray(j.data[c])&&j.data[c].every(o=>o&&/^[\w.-]+$/.test(o.id)));if(!ok)throw 0;
   openForm({type:'restore',data:j.data,v:{}})}catch(x){toast('Diese Datei ist keine Sicherung der Aufgaben-App.')}e.target.value=''});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&ui.form)closeForm()});
 addEventListener('hashchange',()=>{closeForm();draw()});
