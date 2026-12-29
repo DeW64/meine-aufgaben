@@ -31,7 +31,7 @@ svg.i{width:1em;height:1em;flex:none;fill:none;stroke:currentColor;stroke-width:
 [hidden]{display:none!important}
 
 /* Auswahl */
-.pick{min-height:100vh;background:var(--sky);color:#fff;padding:48px 0}
+.pick{min-height:calc(var(--vh,1vh)*100);background:var(--sky);color:#fff;padding:48px 0}
 .pick h1{font-size:40px;line-height:1.05;margin-bottom:24px}
 .pick button{display:block;width:100%;text-align:left;background:#fff;color:var(--ink);border-radius:18px;padding:24px;margin-bottom:16px}
 .pick b{display:block;font-size:25px;line-height:1.15;margin-bottom:6px}
@@ -117,9 +117,9 @@ svg.i{width:1em;height:1em;flex:none;fill:none;stroke:currentColor;stroke-width:
 .calls span{max-width:100%;overflow-wrap:anywhere;word-break:break-word}
 .free button:last-child:nth-child(odd){grid-column:1/-1}
 .photo{margin:0 0 18px}
-.photo img{display:block;width:100%;max-height:62vh;object-fit:contain;border-radius:16px;background:var(--zone)}
+.photo img{display:block;width:100%;max-height:calc(var(--vh,1vh)*62);object-fit:contain;border-radius:16px;background:var(--zone)}
 .photo figcaption{margin-top:12px;font-weight:700;font-size:max(19px,calc(30px*var(--k)));line-height:1.25;overflow-wrap:break-word}
-.pform{display:block;max-width:100%;max-height:45vh;margin:18px auto 0;border-radius:12px}
+.pform{display:block;max-width:100%;max-height:calc(var(--vh,1vh)*45);margin:18px auto 0;border-radius:12px}
 .thumbs{display:flex;flex-wrap:wrap;margin:8px -4px 14px}
 .thumbs button{width:25%;padding:4px}
 .thumbs img{display:block;width:100%;height:80px;object-fit:cover;border-radius:10px;background:var(--zone)}
@@ -372,6 +372,11 @@ const oops=e=>{toast('Das wurde gerade nicht gespeichert. Bitte noch einmal tipp
 let tt;const toast=s=>{const t=$('#toast');t.textContent=s;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>{t.hidden=true},5000)};
 
 /* ---------- Oberfläche ---------- */
+/* Ist im Browser „Desktopwebsite“ an, legt das Handy die Seite viel zu breit an und alles wird winzig.
+   Dann vergrößert die App sich selbst auf die echte Bildschirmbreite */
+let Z=1;
+const fit=()=>{const w=innerWidth,wide=w>innerHeight,sw=wide?Math.max(screen.width,screen.height):Math.min(screen.width,screen.height),z=navigator.maxTouchPoints&&sw>=240?w/sw:1;
+ Z=z>1.3?z:1;document.body.style.zoom=Z>1?Z:'';document.documentElement.style.setProperty('--vh',innerHeight/100/Z+'px')};
 let ui={tab:'plan',range:'day',date:null,form:null},fresh=null,busy=false,shownDay=today();
 /* Sperre je Gerät: Dieses Handy zeigt nur die Aufgabenansicht. Lösen: 3 Sekunden auf den Wochentag drücken. */
 /* gilt auf jeder Überschrift der Aufgabenansicht; Ersatz: fünfmal schnell tippen */
@@ -380,7 +385,7 @@ const view=()=>{if(locked())return 'heute';if(role==='aufgaben')return '';const 
 const goTo=v=>{ls('aufgaben-ansicht',v);location.hash=v||'start';draw();scrollTo(0,0)};
 
 const garden=(l)=>{
- const g=l.filter(i=>!i.mark||i.mark.kind!=='post'),n=Math.max(g.length,1),W=Math.max(320,document.documentElement.clientWidth),z=Math.min(1,(W-40)/n/52),C=['#ffd23f','#ff6f91','#ffffff','#ff9a3c','#e9a6ff'];
+ const g=l.filter(i=>!i.mark||i.mark.kind!=='post'),n=Math.max(g.length,1),W=Math.max(320,Math.min(document.documentElement.clientWidth,innerWidth/Z)),z=Math.min(1,(W-40)/n/52),C=['#ffd23f','#ff6f91','#ffffff','#ff9a3c','#e9a6ff'];
  const done=g.filter(i=>i.mark&&i.mark.kind==='done').length,sy=118-86*(done/n);
  const fl=g.map((i,k)=>{const x=(k+.5)*(W-40)/n+20,y=140-(k%2)*8,h=46+(k*17)%22,on=i.mark&&i.mark.kind==='done',c=C[k%5];
   const pet=[0,60,120,180,240,300].map(a=>`<ellipse cx="0" cy="-12" rx="8" ry="12" fill="${c}" transform="rotate(${a})"/>`).join('');
@@ -640,7 +645,7 @@ const cheer=(l,then,imp)=>{const o=$('#over'),k=l.kind;busy=true;
  setTimeout(()=>{o.innerHTML='';busy=false;fresh=null;then&&then()},k==='done'?1900:2400)};
 const fireworks=()=>{const o=$('#over');busy=true;
  o.innerHTML='<div class="over fw" role="dialog" aria-modal="true" aria-label="Alles geschafft"><canvas></canvas><strong>Alles geschafft!</strong><span>Du kannst stolz auf dich sein.</span><button id="fw-ok">Weiter</button></div>';
- const c=o.querySelector('canvas'),g=c.getContext('2d'),q=Math.min(2,devicePixelRatio||1),W=innerWidth,H=innerHeight;c.width=W*q;c.height=H*q;g.scale(q,q);
+ const c=o.querySelector('canvas'),g=c.getContext('2d'),q=Math.min(2,devicePixelRatio||1),W=innerWidth/Z,H=innerHeight/Z;c.width=W*q;c.height=H*q;g.scale(q,q);
  const C=['#ffd23f','#ff6f91','#7be08f','#6ec6ff','#ff9a3c','#ffffff'];let ps=[],raf,t0=performance.now(),next=0,last=t0;
  const burst=()=>{const x=W*(.15+Math.random()*.7),y=H*(.12+Math.random()*.5),n=70,a=C[Math.floor(Math.random()*6)],b=C[Math.floor(Math.random()*6)],R=110+Math.random()*110;
   for(let i=0;i<n;i++){const w=i/n*6.283,s=R*(.55+Math.random()*.45);ps.push({x,y,u:Math.cos(w)*s,v:Math.sin(w)*s,l:1,c:i%2?a:b})}};
@@ -708,7 +713,7 @@ const isHead=e=>e.target.closest&&e.target.closest('.sky h1,.subhead h1');
 document.addEventListener('pointerdown',e=>{letGo();if(!isHead(e))return;from=[e.clientX,e.clientY];
  const n=Date.now();taps=taps.filter(t=>n-t<3000).concat(n);if(taps.length>=5)return unlock();
  hint=setTimeout(()=>toast('Weiter gedrückt halten …'),1000);hold=setTimeout(unlock,2700)});
-document.addEventListener('pointermove',e=>{if(from&&Math.hypot(e.clientX-from[0],e.clientY-from[1])>40)letGo()});
+document.addEventListener('pointermove',e=>{if(from&&Math.hypot(e.clientX-from[0],e.clientY-from[1])>40*Z)letGo()});
 for(const n of ['pointerup','pointercancel'])addEventListener(n,letGo,true);
 /* verhindert, dass das iPhone langes Drücken als Scrollen oder Textauswahl deutet */
 document.addEventListener('touchstart',e=>{if(isHead(e))e.preventDefault()},{passive:false});
@@ -721,7 +726,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&ui.form)closeForm()});
 addEventListener('hashchange',()=>{closeForm();draw()});
 /* Tageswechsel: um Mitternacht erscheint von selbst der neue Tag */
 const tick=()=>{if(shownDay!==today()){shownDay=today();ui.sub=null;ui.g=null}if(!busy)draw()};
-setInterval(tick,30000);addEventListener('resize',()=>{if(!busy)draw()});document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
+setInterval(tick,30000);let lastW=innerWidth;fit();addEventListener('resize',()=>{if(innerWidth!==lastW){lastW=innerWidth;fit()}if(!busy)draw()});document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
 
 const hot=window.claude&&window.claude.hot;
 const start=d=>{if(d&&d.ui)ui=d.ui;draw();if(ui.form)drawForm();connect()};
