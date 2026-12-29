@@ -1,0 +1,23 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function steuerung() {
+      return request.auth != null && request.auth.token.email == 'steuerung@example.com';
+    }
+    function aufgaben() {
+      return request.auth != null && request.auth.token.email == 'aufgaben@example.com';
+    }
+    // Die Steuerung darf alles, das Aufgaben-Handy alles sehen
+    match /{document=**} {
+      allow read: if steuerung() || aufgaben();
+      allow write: if steuerung();
+    }
+    // Das Aufgaben-Handy darf nur abhaken und Erzählwünsche vormerken
+    match /marks/{id} {
+      allow write: if aufgaben();
+    }
+    match /settings/erzaehlen {
+      allow write: if aufgaben();
+    }
+  }
+}
